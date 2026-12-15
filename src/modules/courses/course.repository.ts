@@ -31,7 +31,11 @@ export interface LearningDocumentStore {
     plan: CourseDocument['versions'][number]['plan'];
   } | null>;
   get(scope: ProfileScope, id: string): Promise<LearningDocument | null>;
-  list(scope: ProfileScope, kind: 'course' | 'homework'): Promise<LearningDocument[]>;
+  list(
+    scope: ProfileScope,
+    kind: 'course' | 'homework',
+    courseId?: string,
+  ): Promise<LearningDocument[]>;
   deleteCourse(scope: ProfileScope, id: string): Promise<boolean>;
   replay(
     scope: ProfileScope,
@@ -85,11 +89,14 @@ export class PostgresLearningDocumentStore implements LearningDocumentStore {
       ).rows[0]?.document as LearningDocument | undefined) ?? null
     );
   }
-  async list(scope: ProfileScope, kind: 'course' | 'homework') {
+  async list(scope: ProfileScope, kind: 'course' | 'homework', courseId?: string) {
     return (
       await this.pool.query(
-        'SELECT document FROM product_gotit.learning_documents WHERE application_id=$1 AND application_user_id=$2 AND kind=$3 ORDER BY updated_at DESC LIMIT 100',
-        [...scopeValues(scope), kind],
+        `SELECT document FROM product_gotit.learning_documents
+         WHERE application_id=$1 AND application_user_id=$2 AND kind=$3
+           AND ($4::uuid IS NULL OR document->'course'->>'courseId'=$4::text)
+         ORDER BY updated_at DESC LIMIT 100`,
+        [...scopeValues(scope), kind, courseId ?? null],
       )
     ).rows.map((row) => row.document as LearningDocument);
   }

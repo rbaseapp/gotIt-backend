@@ -326,19 +326,20 @@ export class CourseService {
     const facts = this.learnerFacts
       ? await this.learnerFacts(scope, input.targetLanguageCode).catch(() => null)
       : null;
-    const topics: IntakeTopic[] = facts
-      ? intakeTopics.filter(
-          (topic) =>
-            topic !== 'level' &&
-            topic !== 'schedule' &&
-            !(topic === 'interests' && facts.interests.length),
-        )
-      : [...intakeTopics];
+    const topics = intakeTopics.filter((topic) => {
+      if (input.direction && (topic === 'goal' || topic === 'learningPreferences')) return false;
+      return (
+        !facts ||
+        (topic !== 'level' &&
+          topic !== 'schedule' &&
+          !(topic === 'interests' && facts.interests.length))
+      );
+    });
     const preferences: CoursePreferences = {
       targetLanguageCode: input.targetLanguageCode,
       supportLanguageCode: input.supportLanguageCode,
-      path: 'comprehensive',
-      goal: '—',
+      path: input.direction?.path ?? 'comprehensive',
+      goal: input.direction?.goal ?? '—',
       // Shown to the learner for editing, so it stays language-neutral: the tested level only.
       experience: facts ? facts.startingLevel : '—',
       startingLevel:
@@ -1010,7 +1011,7 @@ export class CourseService {
         'COURSE_NO_NEXT_LESSON',
         'Approve a course with a next lesson before starting',
       );
-    const documents = await this.store.list(scope, 'homework');
+    const documents = await this.store.list(scope, 'homework', id);
     const homework = documents
       .filter((d): d is HomeworkDocument => d.kind === 'homework' && d.course?.courseId === id)
       .slice(0, 3)
@@ -1480,11 +1481,7 @@ const topicList = (topics: IntakeTopic[]) =>
   topics.map((topic, index) => `${index + 1}) ${topicText[topic]}`).join(', ');
 function intakeQuestionsInstruction(code: string, topics: IntakeTopic[]) {
   const count = numberWords[topics.length - 1]!;
-  const known =
-    topics.length < intakeTopics.length
-      ? ` knownFacts holds what the learner's placement check already established (level, interests, daily time); never ask about those, and you may mention the tested level warmly in the first question.`
-      : '';
-  return `Create one short private-teacher interview in ${intakeLanguageName(code)}. The learner speaks this language. ALL user-visible question, suggestion and closing text must be in this language, not English unless it is English. Write exactly ${count} distinct, conversational questions in this fixed order: ${topicList(topics)}.${known} Ask one question per turn. Each question must be a single brief sentence, ideally under 18 words, easy to say aloud in one breath, with no long lists, repeated topics, tests or jargon. The first question may include a brief greeting. Suggestions are optional very short replies in the same language. The closing should invite the learner to review the captured details. This is a bounded ${count}-question conversation lasting only a few minutes. Do not ask any further question. Never assume three study days per week; respect the learner's stated availability. If revisionFeedback is present, correct it.`;
+  return `Create one short private-teacher interview in ${intakeLanguageName(code)}. The learner speaks this language. ALL user-visible question, suggestion and closing text must be in this language, not English unless it is English. Write exactly ${count} distinct, conversational questions in this fixed order: ${topicList(topics)}. Only ask the listed topics. The learner may already have chosen a goal and course type or completed placement; treat those details as context and do not ask for them again. Ask one question per turn. Each question must be a single brief sentence, ideally under 18 words, easy to say aloud in one breath, with no long lists, repeated topics, tests or jargon. The first question may include a brief greeting. Suggestions are optional very short replies in the same language. The closing should invite the learner to review the captured details. This is a bounded ${count}-question conversation lasting only a few minutes. Do not ask any further question. Never assume three study days per week; respect the learner's stated availability. If revisionFeedback is present, correct it.`;
 }
 function intakeQuestionReviewInstruction(code: string, topics: IntakeTopic[]) {
   const count = numberWords[topics.length - 1]!;

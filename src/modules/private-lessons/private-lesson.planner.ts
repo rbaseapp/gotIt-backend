@@ -225,6 +225,7 @@ const bankSchedulingInstruction =
 const exitTaskInstruction =
   'Include at least one genuinely short independent exit task: independent=true, route=core or extension, estimatedSeconds between 15 and 30. It must ask for one brief new application that can honestly fit that estimate. It remains part of the varied bank, not a model to repeat. Check this exact constraint before returning.';
 const adaptiveScopeInstruction = `The server-resolved wordPack.words or selected course lesson define the permitted current scope. If the learner explicitly opened an unprepared station, its supplied words are allowed teaching material even when introduced=false; teach them in small supported steps rather than pretending they were learned. This takes precedence over introduced-only wording. Never fetch another unit or invent prior learning to fill time. learnerStartingLevel is the learner estimate; the selected unit/course level describes the requested task, not proven ability or completed prerequisites. Scaffold missing understanding within the chosen objective, preserving beginner/child limits.`;
+const courseContinuityInstruction = `For a course, use its goal to choose situations relevant to the current objective. Use previousLesson and the actual attempts in course.homework to choose at most one brief, relevant recall or support activity, then continue with today's approved objective. An independent result can move on quickly. A repeated error or a hinted answer can guide support. An omitted task or unfinished homework is not a failure, and never blocks the lesson. Do not replace today's objective with a prior report's suggestion, reveal exit-task answers, or alter authored-only material.`;
 export class AdaptiveLessonPlanner {
   constructor(private readonly generator: Pick<CourseGenerator, 'generate'>) {}
   async prepare(
@@ -295,7 +296,7 @@ export class AdaptiveLessonPlanner {
             scope,
             adaptivePlanSchema,
             'private_lesson_plan',
-            `${adaptivePlanInstruction}\n${privateLessonIntroductionPolicy}\n${adaptiveScopeInstruction}\n${exitTaskInstruction}\n${bankSchedulingInstruction}`,
+            `${adaptivePlanInstruction}\n${privateLessonIntroductionPolicy}\n${adaptiveScopeInstruction}\n${courseContinuityInstruction}\n${exitTaskInstruction}\n${bankSchedulingInstruction}`,
             {
               ...privateLessonBriefInput(plan),
               delivery: { promptVisible: true, promptReadAloud: true, audioOnlyEvidence: false },

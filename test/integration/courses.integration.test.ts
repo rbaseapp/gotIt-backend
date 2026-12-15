@@ -170,6 +170,16 @@ test(
         new FixtureGenerator(),
       );
       assert.equal((await freshService.homework(scope, lesson.id)).progress[0]!.draft, 'We are');
+      const otherHomework = {
+        ...homeworkFixture(),
+        course: otherLesson.course,
+        lessonId: otherLesson.id,
+      };
+      await store.save(scope, otherHomework, null, randomUUID(), 'other-course-homework');
+      assert.deepEqual(
+        (await store.list(scope, 'homework', course.id)).map((item) => item.id),
+        [lesson.id],
+      );
       assert.equal((await store.list(stranger, 'homework')).length, 0);
       const event = randomUUID(),
         bad = homeworkFixture();

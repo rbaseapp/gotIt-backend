@@ -104,6 +104,8 @@ export function privateLessonBriefInput(plan: PrivateLessonPlan) {
       ? {
           lessonTitle: plan.course.lessonTitle,
           objective: plan.course.objective,
+          goal: plan.course.preferences.goal,
+          homework: plan.course.homework,
           grammar: plan.course.grammar,
           vocabulary: plan.course.vocabulary,
           successTask: plan.course.successTask,

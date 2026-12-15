@@ -525,7 +525,7 @@ export class PrivateLessonService {
       };
     const [profile, previousLessons, preferences, loadedRoadmap] = await Promise.all([
       this.options.profiles.getProfile(scope),
-      this.options.journal?.list(scope, 20) ?? Promise.resolve([]),
+      this.options.journal?.list(scope, 20, input.courseId) ?? Promise.resolve([]),
       this.options.roadmaps?.getPreferences(scope, input.targetLanguageCode) ??
         Promise.resolve(null),
       this.options.roadmaps?.getActive(scope, input.targetLanguageCode) ?? Promise.resolve(null),

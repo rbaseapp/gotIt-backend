@@ -261,6 +261,7 @@ export const intakeStartSchema = z
     eventId: z.uuid(),
     targetLanguageCode: languageSchema,
     supportLanguageCode: languageSchema,
+    direction: coursePreferencesSchema.pick({ path: true, goal: true }).optional(),
   })
   .strict();
 export const courseTurnSchema = commandSchema.extend({

@@ -99,7 +99,7 @@ export const promptReference = {
       },
       {
         name: "private-lessons/private-lesson.planner.ts: 'private_lesson_plan'",
-        text: '`${adaptivePlanInstruction}\\n${privateLessonIntroductionPolicy}\\n${adaptiveScopeInstruction}\\n${exitTaskInstruction}\\n${bankSchedulingInstruction}`',
+        text: '`${adaptivePlanInstruction}\\n${privateLessonIntroductionPolicy}\\n${adaptiveScopeInstruction}\\n${courseContinuityInstruction}\\n${exitTaskInstruction}\\n${bankSchedulingInstruction}`',
       },
       {
         name: "private-lessons/private-lesson.planner.ts: 'private_lesson_plan_review'",

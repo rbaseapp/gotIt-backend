@@ -37,9 +37,12 @@ import { createApp } from '../src/app.js';
 import { CoreAuthClient } from '../src/shared/core/core-auth.client.js';
 import { API_ROUTES } from '../src/shared/http/api-catalog.js';
 import { basicPrivateLessonReport } from '../src/modules/private-lessons/private-lesson.summary.js';
+import { privateLessonBriefInput } from '../src/modules/private-lessons/private-lesson.content.js';
 import type { PrivateLessonPlan } from '../src/modules/private-lessons/private-lesson.prompt.js';
+import type { StoredPrivateLesson } from '../src/modules/private-lessons/private-lesson.repository.js';
 import { PrivateLessonService } from '../src/modules/private-lessons/private-lesson.service.js';
 import { privateLessonInputSchema } from '../src/modules/private-lessons/private-lesson.validation.js';
+import { guidedLessonPlan } from './helpers/private-lesson-fixtures.js';
 
 const command = (revision: number) => ({ revision, eventId: randomUUID() });
 const setup = () => {
@@ -1384,6 +1387,43 @@ test('course session resolves approved language and objective before creating th
     versions: [{ version: 1, preferences: approved, plan, createdAt: course.createdAt }],
   });
   store.seed(course);
+  const context = await service.lessonContext(scope, course.id);
+  const previousPlan: PrivateLessonPlan = {
+    ...guidedLessonPlan,
+    id: randomUUID(),
+    targetLanguageCode: 'en',
+    supportLanguageCode: 'he',
+    lessonMode: 'standard',
+    course: context,
+  };
+  const previous: StoredPrivateLesson = {
+    ...previousPlan,
+    status: 'completed',
+    startedAt: course.createdAt,
+    endedAt: course.createdAt,
+    actualDurationSeconds: 200,
+    report: {
+      ...basicPrivateLessonReport(previousPlan),
+      summary: 'Needed help with question order.',
+    },
+  };
+  const practice = { ...homeworkFixture(), course: context, lessonId: previous.id };
+  practice.progress[0]!.attempts.push({
+    answer: 'Private learner answer',
+    channel: 'text',
+    result: 'retry',
+    feedback: 'Review question order first.',
+    independent: false,
+    createdAt: course.createdAt,
+  });
+  store.seed(practice);
+  store.seed({
+    ...practice,
+    id: randomUUID(),
+    course: { ...context, courseId: randomUUID() },
+    title: 'Unrelated practice',
+  });
+  let brief: ReturnType<typeof privateLessonBriefInput> | undefined;
   let sessionInstructions = '';
   const lessons = new PrivateLessonService({
     courses: service,
@@ -1392,6 +1432,29 @@ test('course session resolves approved language and objective before creating th
     voice: 'marin',
     transcriptionModel: 'fixture-transcriber',
     profiles,
+    journal: {
+      async list(selectedScope, _limit, courseId) {
+        assert.deepEqual(selectedScope, scope);
+        assert.equal(courseId, course.id, 'filter before applying the history limit');
+        return [previous];
+      },
+      async create(_scope, plan) {
+        brief = privateLessonBriefInput(plan);
+      },
+      async get() {
+        return null;
+      },
+      async claim() {
+        return null;
+      },
+      async complete() {
+        throw new Error('No completion expected');
+      },
+      async fail() {},
+      async remove() {
+        return false;
+      },
+    },
     vocabulary: {
       learned: async () => {
         throw new Error('Unrelated vocabulary must not replace course material');
@@ -1418,6 +1481,11 @@ test('course session resolves approved language and objective before creating th
   assert.equal(result.lesson.durationSeconds, 600);
   assert.equal(result.lesson.lessonMode, 'standard');
   assert.equal(result.lesson.course?.objective, plan.units[0]!.lessons[0]!.objective);
+  assert.equal(result.lesson.continuesFromLessonId, previous.id);
+  assert.equal(brief?.course?.goal, approved.goal);
+  assert.equal(brief?.previousLesson?.previousSummary, previous.report?.summary);
+  assert.match(brief?.course?.homework ?? '', /Review question order first/u);
+  assert.doesNotMatch(brief?.course?.homework ?? '', /Private learner answer|Unrelated practice/u);
   assert.equal(result.lesson.roadmap, null);
   assert.deepEqual(result.lesson.targetWords, []);
   // response.create.instructions overrides the session prompt. Every application
@@ -1552,4 +1620,49 @@ test('without a placement check the intake still asks all six questions', async 
     eventId: randomUUID(),
   });
   assert.equal(started.intakeProgress?.total, 6);
+});
+
+test('a chosen course direction and goal survive intake without being asked again', async () => {
+  const { service, ai } = setup();
+  ai.handler = async (name) => {
+    if (name === 'course_intake_questions')
+      return {
+        closing: 'אפשר לעבור על הפרטים.',
+        questions: [
+          'מה כבר למדת באנגלית?',
+          'מה הגיל שלך ועד כמה נוח לך לקרוא?',
+          'אילו נושאים מעניינים אותך?',
+          'כמה זמן אפשר להקדיש ללימודים בשבוע?',
+        ].map((question) => ({ question, suggestions: [] })),
+      };
+    if (name === 'course_intake_questions_review') return { valid: true, feedback: 'Clear' };
+    return { message: 'תודה על התשובה.', suggestions: [], ready: false, preferences };
+  };
+  const input = {
+    targetLanguageCode: 'en',
+    supportLanguageCode: 'he',
+    eventId: randomUUID(),
+    direction: { path: 'goal' as const, goal: 'להתראיין לעבודה באנגלית' },
+  };
+  const started = await service.start(scope, input);
+  assert.equal(started.intakeProgress?.total, 4);
+  assert.equal((await service.start(scope, input)).id, started.id);
+  assert.deepEqual(ai.calls, ['course_intake_questions', 'course_intake_questions_review']);
+
+  let current = started;
+  for (const message of ['למדתי בעבר', 'מבוגר, קורא בנוחות', 'עבודה', '10 דקות ביום']) {
+    current = await service.turn(scope, started.id, {
+      ...command(current.revision),
+      mode: 'preferences',
+      channel: 'text',
+      message,
+    });
+  }
+  assert.equal(current.ready, true);
+  assert.equal(current.preferences.path, input.direction.path);
+  assert.equal(current.preferences.goal, input.direction.goal);
+  assert.deepEqual(
+    current.intakeAnswers?.map((answer) => answer.topic),
+    ['level', 'ageAndLiteracy', 'interests', 'schedule'],
+  );
 });

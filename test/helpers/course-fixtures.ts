@@ -136,10 +136,15 @@ export class MemoryLearningStore implements LearningDocumentStore {
   async get(scope: ProfileScope, id: string) {
     return structuredClone(this.documents.get(this.key(scope, id)) ?? null);
   }
-  async list(scope: ProfileScope, kind: 'course' | 'homework') {
+  async list(scope: ProfileScope, kind: 'course' | 'homework', courseId?: string) {
     return structuredClone(
       [...this.documents.entries()]
-        .filter(([key, d]) => key.startsWith(this.key(scope, '')) && d.kind === kind)
+        .filter(
+          ([key, d]) =>
+            key.startsWith(this.key(scope, '')) &&
+            d.kind === kind &&
+            (!courseId || (d.kind === 'homework' && d.course?.courseId === courseId)),
+        )
         .map(([, d]) => d),
     );
   }
