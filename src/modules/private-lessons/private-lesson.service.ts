@@ -936,11 +936,19 @@ export class PrivateLessonService {
     courseId?: string,
     packId?: string,
     targetLanguageCode?: string,
+    cursor?: string,
   ) {
+    const rows = await this.requireJournal().list(
+      scope,
+      limit + 1,
+      courseId,
+      packId,
+      targetLanguageCode,
+      cursor,
+    );
     return {
-      lessons: (
-        await this.requireJournal().list(scope, limit, courseId, packId, targetLanguageCode)
-      ).map(publicStoredLesson),
+      lessons: rows.slice(0, limit).map(publicStoredLesson),
+      nextCursor: rows.length > limit ? rows[limit - 1]!.id : null,
     };
   }
 

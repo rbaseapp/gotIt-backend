@@ -239,6 +239,7 @@ export const privateLessonCompletionSchema = z
 export const privateLessonListSchema = z
   .object({
     limit: z.coerce.number().int().min(1).max(50).default(20),
+    cursor: z.uuid().optional(),
     courseId: z.uuid().optional(),
     packId: z.uuid().optional(),
     targetLanguageCode: languageSchema.optional(),

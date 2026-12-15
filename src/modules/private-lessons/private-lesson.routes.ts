@@ -137,6 +137,7 @@ export function createPrivateLessonRoutes(
         input.courseId,
         input.packId,
         input.targetLanguageCode,
+        input.cursor,
       )),
       requestId: request.id,
     });

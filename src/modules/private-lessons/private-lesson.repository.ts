@@ -46,6 +46,7 @@ export interface PrivateLessonJournal {
     courseId?: string,
     packId?: string,
     targetLanguageCode?: string,
+    cursor?: string,
   ): Promise<StoredPrivateLesson[]>;
   claim(scope: ProfileScope, id: string, duration: number): Promise<StoredPrivateLesson | null>;
   complete(
@@ -165,6 +166,7 @@ export class PostgresPrivateLessonJournal implements PrivateLessonJournal {
     courseId?: string,
     packId?: string,
     targetLanguageCode?: string,
+    cursor?: string,
   ) {
     const rows = (
       await this.pool.query(
@@ -173,6 +175,13 @@ export class PostgresPrivateLessonJournal implements PrivateLessonJournal {
            AND ($4::uuid IS NULL OR s.course_context->>'courseId'=$4::text)
            AND ($5::uuid IS NULL OR s.word_pack_context->>'packId'=$5::text)
            AND ($6::text IS NULL OR lower(split_part(s.target_language_code,'-',1))=$6)
+           AND ($7::uuid IS NULL OR (s.started_at,s.id)<(
+             SELECT c.started_at,c.id FROM product_gotit.private_lesson_sessions c
+             WHERE c.application_id=$1 AND c.application_user_id=$2 AND c.id=$7
+               AND ($4::uuid IS NULL OR c.course_context->>'courseId'=$4::text)
+               AND ($5::uuid IS NULL OR c.word_pack_context->>'packId'=$5::text)
+               AND ($6::text IS NULL OR lower(split_part(c.target_language_code,'-',1))=$6)
+           ))
          ORDER BY s.started_at DESC,s.id DESC LIMIT $3`,
         [
           scope.applicationId,
@@ -181,6 +190,7 @@ export class PostgresPrivateLessonJournal implements PrivateLessonJournal {
           courseId ?? null,
           packId ?? null,
           targetLanguageCode ? new Intl.Locale(targetLanguageCode).language.toLowerCase() : null,
+          cursor ?? null,
         ],
       )
     ).rows;

@@ -137,6 +137,22 @@ test(
         (await journal.list(scope, 1, otherCourseId)).map((item) => item.id),
         [otherLesson.id],
       );
+      const repeat = { ...prepared, id: randomUUID() };
+      await journal.create(scope, repeat);
+      await journal.complete(scope, repeat.id, report);
+      const [first] = await journal.list(scope, 1, course.id);
+      const [previous] = await journal.list(scope, 1, course.id, undefined, undefined, first!.id);
+      assert.deepEqual(new Set([first!.id, previous!.id]), new Set([lesson.id, repeat.id]));
+      assert.deepEqual(
+        await journal.list(scope, 1, course.id, undefined, undefined, otherLesson.id),
+        [],
+        'a cursor from another course cannot anchor the current course',
+      );
+      assert.deepEqual(
+        await journal.list(stranger, 1, course.id, undefined, undefined, first!.id),
+        [],
+        'another learner cannot read the page by using its cursor',
+      );
       report.grammarPoints = [
         { topic: 'be', explanation: 'Introducing yourself', example: 'I am at home.' },
       ];
