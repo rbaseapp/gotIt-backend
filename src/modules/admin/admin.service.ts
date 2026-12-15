@@ -28,6 +28,9 @@ import { ConceptAdmin } from './admin.concepts.js';
 import { WordAdmin } from './admin.words.js';
 import { WordImageAdmin } from './admin.word-images.js';
 import type { StudyImageProvider } from '../practice/study-image.provider.js';
+import { AuthoringAdmin } from './admin.authoring.js';
+import { CourseService } from '../courses/course.service.js';
+import type { LearningDocumentStore } from '../courses/course.repository.js';
 import {
   contentSchemas,
   promptKeys,
@@ -78,6 +81,12 @@ export class ProductAdminService {
   }
   get concepts() {
     return new ConceptAdmin(this, this.conceptImageProvider, this.conceptReplacementProviders);
+  }
+  courseRehearsal(store: LearningDocumentStore) {
+    return new CourseService(store, this.profiles, this.generator);
+  }
+  get authoring() {
+    return new AuthoringAdmin(this, this.generator);
   }
   get programContent() {
     return new ProgramAdmin(this, this.realtimeDefaults);
