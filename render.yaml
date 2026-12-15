@@ -1,6 +1,7 @@
 services:
   - type: web
     name: gotit-backend
+    branch: main
     runtime: docker
     dockerfilePath: ./Dockerfile
     healthCheckPath: /ready
