@@ -7,6 +7,15 @@ export function defaultLessonDirectives(plan: PrivateLessonPlan) {
     ? describeLessonLanguage(plan.supportLanguageCode)
     : null;
   const teacherName = lessonTeacherName(plan);
+  if (plan.course?.preferences.path === 'conversation')
+    return {
+      opening: `Greet briefly in ${targetLanguage.promptName} as ${teacherName}. Immediately offer an interesting observation or a genuine viewpoint question about the learner's topic. If you have a previous conversation, pick up an actual thread from it. Start speaking naturally without a lesson agenda, example to repeat, placement test or grammar check.`,
+      continuation: `Continue the conversation naturally in ${targetLanguage.promptName}, responding to the learner's last idea. Add something relevant of your own when helpful. Do not restart, lead with a drill, or force a follow-up question.`,
+      wrapUp: `Close the conversation naturally in ${targetLanguage.promptName}. Briefly recall an interesting point you discussed and leave one thread to pick up next time. Do not ask a new question or assign a task.`,
+      translation: supportLanguage
+        ? `Translate the entire preceding tutor turn into ${supportLanguage.promptName} for this response only. Resume the conversation in ${targetLanguage.promptName} afterward.`
+        : null,
+    };
   const childCourse = plan.course?.preferences.ageGroup === 'child';
   const absoluteBeginner = plan.lessonMode === 'absolute_beginner';
   const supportTeaching = plan.teachingLanguage === 'support';

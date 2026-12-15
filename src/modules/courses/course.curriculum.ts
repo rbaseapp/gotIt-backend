@@ -188,6 +188,8 @@ const grammarCoverage: Record<string, string[]> = {
 };
 export function syllabusFor(preferences: CoursePreferences) {
   const base = new Intl.Locale(preferences.targetLanguageCode).language;
+  if (preferences.path === 'conversation')
+    return { version: '2026-09-30.1', basis: 'generated_scope', topics: [] };
   const topics = grammarCoverage[base];
   return {
     version: '2026-09-30.1',
@@ -216,7 +218,7 @@ export function validateCoursePlan(
     if (seen.has(unit.key) || unit.prerequisites.some((key) => !seen.has(key))) throw invalidPlan();
     seen.add(unit.key);
   }
-  if (preferences.path !== 'goal') {
+  if (preferences.path === 'comprehensive' || preferences.path === 'grammar') {
     const required = syllabusFor(preferences).topics;
     const included = new Set(plan.units.flatMap((unit) => unit.syllabusKeys));
     if (required.some((topic) => !included.has(topic.key))) throw invalidPlan();
@@ -263,7 +265,7 @@ export function nextCourseLesson(course: CourseDocument) {
           (e) =>
             e.unitKey === unit.key &&
             e.lessonIndex === lessonIndex &&
-            e.independent &&
+            (version.preferences.path === 'conversation' ? e.covered : e.independent) &&
             evidenceMatchesActiveUnit(course, e.version, unit.key),
         )
       )

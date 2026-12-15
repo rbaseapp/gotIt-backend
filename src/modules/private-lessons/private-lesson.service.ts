@@ -389,16 +389,6 @@ export class PrivateLessonService {
     // A quick start skips the planned task bank and the generated brief: the first sentence is a
     // short instruction and the voice model replies on its own, so the chat opens in seconds.
     const quick = input.quickStart === true;
-    const adaptive = input.interactionProtocol === 'adaptive-v1' && !quick;
-    if (
-      adaptive &&
-      (!this.options.activities || !this.options.lessonContentGenerator || !this.options.journal)
-    )
-      throw new AppError(
-        503,
-        'PRIVATE_LESSON_ACTIVITY_UNAVAILABLE',
-        'Adaptive lessons are unavailable',
-      );
     if (!this.options.apiKey)
       throw new AppError(
         503,
@@ -509,6 +499,17 @@ export class PrivateLessonService {
     const courseContext = input.courseId
       ? await this.options.courses!.lessonContext(scope, input.courseId, input.courseLesson)
       : null;
+    const naturalConversation = courseContext?.preferences.path === 'conversation';
+    const adaptive = input.interactionProtocol === 'adaptive-v1' && !quick && !naturalConversation;
+    if (
+      adaptive &&
+      (!this.options.activities || !this.options.lessonContentGenerator || !this.options.journal)
+    )
+      throw new AppError(
+        503,
+        'PRIVATE_LESSON_ACTIVITY_UNAVAILABLE',
+        'Adaptive lessons are unavailable',
+      );
     if (courseContext)
       input = {
         ...input,
@@ -517,9 +518,12 @@ export class PrivateLessonService {
         requestedLevel: courseContext.level,
         requestedDurationMinutes: courseContext.preferences.minutesPerLesson,
         lessonMode:
-          courseContext.preferences.absoluteBeginner && courseContext.level === 'A1'
+          !naturalConversation &&
+          courseContext.preferences.absoluteBeginner &&
+          courseContext.level === 'A1'
             ? 'absolute_beginner'
             : 'standard',
+        ...(naturalConversation ? { teachingLanguage: 'target' as const } : {}),
         vocabularyMode: 'none',
         customFocus: null,
       };
@@ -572,24 +576,25 @@ export class PrivateLessonService {
           new Intl.Locale(lesson.targetLanguageCode).language === targetBaseLanguage,
       ) ?? null;
     // A quick start is a plain first chat, not the next grammar lesson of a roadmap.
-    const activeRoadmap = quick
-      ? null
-      : (loadedRoadmap ??
-        (this.options.roadmaps &&
-        !input.courseId &&
-        !input.packId &&
-        !curriculum &&
-        targetBaseLanguage === 'en'
-          ? await this.options.roadmaps.create(
-              scope,
-              input.targetLanguageCode,
-              'recommended',
-              'recommended-foundation',
-              requestedLessonMode === 'absolute_beginner'
-                ? 'A1'
-                : profileLevel(profile, input.targetLanguageCode),
-            )
-          : null));
+    const activeRoadmap =
+      quick || naturalConversation
+        ? null
+        : (loadedRoadmap ??
+          (this.options.roadmaps &&
+          !input.courseId &&
+          !input.packId &&
+          !curriculum &&
+          targetBaseLanguage === 'en'
+            ? await this.options.roadmaps.create(
+                scope,
+                input.targetLanguageCode,
+                'recommended',
+                'recommended-foundation',
+                requestedLessonMode === 'absolute_beginner'
+                  ? 'A1'
+                  : profileLevel(profile, input.targetLanguageCode),
+              )
+            : null));
     const vocabularyMode =
       input.vocabularyMode ??
       preferences?.vocabularyMode ??
@@ -720,6 +725,7 @@ export class PrivateLessonService {
       if (
         !adaptive &&
         !quick &&
+        !naturalConversation &&
         !plan.curriculum &&
         this.options.lessonContentGenerator &&
         !hasAuthoredMaterial
@@ -750,7 +756,7 @@ export class PrivateLessonService {
       }
       timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
       const contract = buildRealtimeLessonContract(plan, this.options, runtimePrompt);
-      if (!adaptive && !quick && this.options.legacyActivities)
+      if (!adaptive && !quick && !naturalConversation && this.options.legacyActivities)
         contract.session.audio.input.turn_detection.create_response = false;
       plan = { ...plan, realtimeContract: contract };
       const response = await this.fetchImpl('https://api.openai.com/v1/realtime/client_secrets', {
@@ -777,7 +783,7 @@ export class PrivateLessonService {
             adaptivePlan,
             input.interactionMode ?? 'guided',
           )
-        : quick
+        : quick || naturalConversation
           ? null
           : ((await this.options.legacyActivities?.create(
               scope,

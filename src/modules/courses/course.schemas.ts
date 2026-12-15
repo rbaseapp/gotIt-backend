@@ -18,7 +18,7 @@ export const coursePreferencesSchema = z
   .object({
     targetLanguageCode: languageSchema,
     supportLanguageCode: languageSchema,
-    path: z.enum(['comprehensive', 'grammar', 'goal']),
+    path: z.enum(['comprehensive', 'grammar', 'goal', 'conversation']),
     goal: text(),
     experience: text(),
     startingLevel: z.enum(CEFR_LEVELS),
@@ -261,7 +261,10 @@ export const intakeStartSchema = z
     eventId: z.uuid(),
     targetLanguageCode: languageSchema,
     supportLanguageCode: languageSchema,
-    direction: coursePreferencesSchema.pick({ path: true, goal: true }).optional(),
+    direction: coursePreferencesSchema
+      .pick({ path: true, goal: true })
+      .extend({ startingLevel: coursePreferencesSchema.shape.startingLevel.optional() })
+      .optional(),
   })
   .strict();
 export const courseTurnSchema = commandSchema.extend({

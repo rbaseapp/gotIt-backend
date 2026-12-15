@@ -1376,6 +1376,139 @@ test('course HTTP routes enforce Core identity, entitlement, strict input and pr
   );
 });
 
+test('a conversational program starts a natural exchange and continues without a grammar test', async () => {
+  const { service, ai } = setup();
+  const request = {
+    targetLanguageCode: 'en',
+    supportLanguageCode: 'he',
+    eventId: randomUUID(),
+    direction: {
+      path: 'conversation' as const,
+      goal: 'Discuss elections',
+      startingLevel: 'B2' as const,
+    },
+  };
+  const started = await service.start(scope, request);
+  assert.deepEqual(await service.start(scope, request), started);
+  assert.equal(started.ready, true);
+  assert.equal(started.intakeProgress, null);
+  assert.equal(started.preferences.startingLevel, 'B2');
+  assert.deepEqual(ai.calls, []);
+  const approved = await service.approvePreferences(scope, started.id, command(started.revision));
+  const draft = await service.plan(scope, started.id, command(approved.revision));
+  const course = await service.activate(scope, started.id, {
+    ...command(draft.revision),
+    version: draft.draftVersion!,
+  });
+  const context = await service.lessonContext(scope, course.id);
+  assert.equal(context.level, 'B2');
+  const earlierPlan = { ...guidedLessonPlan, course: context };
+  const previous: StoredPrivateLesson = {
+    ...earlierPlan,
+    targetLanguageCode: 'en',
+    status: 'completed',
+    startedAt: course.createdAt,
+    endedAt: course.createdAt,
+    actualDurationSeconds: 200,
+    report: {
+      ...basicPrivateLessonReport(earlierPlan),
+      summary: 'We discussed ranked-choice voting.',
+    },
+  };
+  let stored: PrivateLessonPlan | undefined;
+  const lessons = new PrivateLessonService({
+    courses: service,
+    profiles,
+    apiKey: 'fixture-key',
+    model: 'fixture-realtime',
+    transcriptionModel: 'fixture-transcriber',
+    voice: 'marin',
+    lessonContentGenerator: {
+      async generate() {
+        throw new Error('Unexpected teaching brief');
+      },
+    },
+    journal: {
+      async list(_scope, _limit, courseId) {
+        assert.equal(courseId, course.id);
+        return [previous];
+      },
+      async create(_scope, lesson) {
+        stored = lesson;
+      },
+      async get() {
+        return null;
+      },
+      async claim() {
+        return null;
+      },
+      async complete() {
+        throw new Error('Not completing via the provider');
+      },
+      async fail() {},
+      async remove() {
+        return false;
+      },
+    },
+    vocabulary: {
+      async learned() {
+        return { items: [] };
+      },
+    },
+    fetchImpl: async (_url, options) => {
+      const { session } = JSON.parse(String(options?.body));
+      assert.equal(session.audio.input.turn_detection.create_response, true);
+      assert.match(session.instructions, /Discuss elections/);
+      assert.match(session.instructions, /ranked-choice voting/);
+      assert.match(session.instructions, /Occasionally and only when useful/);
+      assert.doesNotMatch(session.instructions, /Teach, then check understanding/);
+      return Response.json({ value: 'ek_fixture' });
+    },
+  });
+  const session = await lessons.createSession(
+    scope,
+    privateLessonInputSchema.parse({
+      courseId: course.id,
+      targetLanguageCode: 'en',
+      interactionMode: 'guided',
+      interactionProtocol: 'adaptive-v1',
+    }),
+  );
+  assert.equal(session.activity, null);
+  assert.equal(session.lesson.level, 'B2');
+  assert.match(session.realtime.openingEvent.response.instructions, /genuine viewpoint question/);
+  assert.equal(stored?.course?.courseId, course.id);
+  assert.equal(stored?.grammarFocus, null);
+  const report = basicPrivateLessonReport(stored!);
+  report.corrections = [
+    {
+      original: 'It let voters rank',
+      corrected: 'It lets voters rank',
+      explanation: 'Use the singular verb form.',
+    },
+  ];
+  report.roadmapProgress = {
+    ...report.roadmapProgress!,
+    objectiveCompletionScore: 85,
+    targetFormControlScore: 0,
+    score: 85,
+    taskCompleted: true,
+    confidence: 'medium',
+    evidence: 'Explained a trade-off in the electoral system.',
+  };
+  await service.recordLesson(scope, stored!, report, [
+    { role: 'tutor', text: 'What trade-offs do you see in ranked-choice voting?' },
+    {
+      role: 'learner',
+      text: 'It let voters rank candidates while still expressing a first choice.',
+    },
+  ]);
+  const next = publicCourse(await service.course(scope, course.id));
+  assert.equal(next.progress.covered, 1);
+  assert.equal(next.progress.demonstrated, 0);
+  assert.notDeepEqual(next.nextLesson, course.nextLesson);
+});
+
 test('course session resolves approved language and objective before creating the Realtime session', async () => {
   const { store, service } = setup();
   const course = courseFixture();
